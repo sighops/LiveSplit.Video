@@ -28,7 +28,7 @@ public partial class VideoSettings : UserControl
         get => TimeFormatter.Format(Offset);
         set
         {
-            negative_pattern = "[^0-9:.," + TimeFormatConstants.MINUS + TimeFormatConstants.DASH + "]";
+            string negative_pattern = "[^0-9:.," + TimeFormatConstants.MINUS + TimeFormatConstants.DASH + "]";
             if (Regex.IsMatch(value, negative_pattern))
             {
                 return;

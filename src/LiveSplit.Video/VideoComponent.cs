@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
 using System.Xml;
@@ -14,6 +15,7 @@ public class VideoComponent : ControlComponent
 {
     public VideoSettings Settings { get; set; }
     public LiveSplitState State { get; set; }
+    public System.Timers.Timer PlaybackTimer { get; set; }
     public System.Timers.Timer SynchronizeTimer { get; set; }
 
     private class VLCErrorException : Exception { }
@@ -43,11 +45,24 @@ public class VideoComponent : ControlComponent
         Settings = new VideoSettings();
         State = state;
         VLC = vlc;
+        VLC.MediaPlayerPlaying += handle_PlayingEvent;
 
         state.OnReset += state_OnReset;
         state.OnStart += state_OnStart;
         state.OnPause += state_OnPause;
         state.OnResume += state_OnResume;
+    }
+
+    private void handle_PlayingEvent(object sender, EventArgs e)
+    {
+        InvokeAsyncIfNeeded(() =>
+        {
+            lock (VLC)
+            {
+                VLC.input.time = (GetCurrentTime() + Settings.Offset).TotalMilliseconds;
+            }
+        });
+        Synchronize();
     }
 
     private static void ErrorCallback(Form form, Exception ex)
@@ -58,7 +73,7 @@ public class VideoComponent : ControlComponent
 
     private void state_OnResume(object sender, EventArgs e)
     {
-        InvokeIfNeeded(() =>
+        InvokeAsyncIfNeeded(() =>
         {
             lock (VLC)
             {
@@ -69,7 +84,7 @@ public class VideoComponent : ControlComponent
 
     private void state_OnPause(object sender, EventArgs e)
     {
-        InvokeIfNeeded(() =>
+        InvokeAsyncIfNeeded(() =>
         {
             lock (VLC)
             {
@@ -80,18 +95,32 @@ public class VideoComponent : ControlComponent
 
     private void state_OnStart(object sender, EventArgs e)
     {
-        InvokeIfNeeded(() =>
+        if (Settings.Offset >= TimeSpan.Zero)
+        {
+            PlayVideo();
+        }
+        else
+        {
+            PlaybackTimer = new System.Timers.Timer(Settings.Offset.Negate().TotalMilliseconds);
+            PlaybackTimer.Elapsed += (s, ev) =>
+            {
+                PlayVideo();
+                PlaybackTimer.Enabled = false;
+            };
+            PlaybackTimer.Enabled = true;
+        }
+    }
+        
+
+    private void PlayVideo()
+    {
+        InvokeAsyncIfNeeded(() =>
         {
             lock (VLC)
             {
                 VLC.playlist.play();
-                if (activated)
-                {
-                    Control.Visible = true;
-                }
             }
         });
-        Synchronize();
     }
 
     public void Synchronize()
@@ -111,18 +140,11 @@ public class VideoComponent : ControlComponent
             SynchronizeTimer.Enabled = false;
         }
 
-        InvokeIfNeeded(() =>
-        {
-            lock (VLC)
-            {
-                VLC.input.time = (GetCurrentTime() + offset + Settings.Offset).TotalMilliseconds;
-            }
-        });
-        SynchronizeTimer = new System.Timers.Timer(1000);
+        SynchronizeTimer = new System.Timers.Timer(500);
 
         SynchronizeTimer.Elapsed += (s, ev) =>
         {
-            InvokeIfNeeded(() =>
+            InvokeAsyncIfNeeded(() =>
             {
                 lock (VLC)
                 {
@@ -130,21 +152,17 @@ public class VideoComponent : ControlComponent
                     {
                         TimeSpan currentTime = GetCurrentTime();
                         double delta = VLC.input.time - (currentTime + offset + Settings.Offset).TotalMilliseconds;
-                        if (Math.Abs(delta) > 500)
+                        if (Math.Abs(delta) > 166)
                         {
-                            VLC.input.time = (currentTime + offset + Settings.Offset).TotalMilliseconds + Math.Max(0, -delta);
+                            VLC.input.time = (currentTime + offset + Settings.Offset).TotalMilliseconds;
                         }
-                        else
-                        {
-                            SynchronizeTimer.Enabled = false;
-                        }
-                    }
-                    else if (VLC.input.state == 5)
-                    {
-                        SynchronizeTimer.Enabled = false;
                     }
                 }
             });
+            // Run once soon after playback, then less often after that.
+            if (SynchronizeTimer.Interval <= 500) {
+                SynchronizeTimer.Interval = 60000;
+            }
         };
 
         SynchronizeTimer.Enabled = true;
@@ -152,15 +170,11 @@ public class VideoComponent : ControlComponent
 
     private void state_OnReset(object sender, TimerPhase e)
     {
-        InvokeIfNeeded(() =>
+        InvokeAsyncIfNeeded(() =>
         {
             lock (VLC)
             {
                 VLC.playlist.stop();
-                if (activated)
-                {
-                    Control.Visible = false;
-                }
             }
         });
     }
@@ -230,28 +244,22 @@ public class VideoComponent : ControlComponent
             {
                 if (VLC != null && OldMRL != Settings.MRL && !string.IsNullOrEmpty(Settings.MRL))
                 {
-                    InvokeIfNeeded(() =>
+                    InvokeAsyncIfNeeded(() =>
                     {
                         lock (VLC)
                         {
                             VLC.playlist.items.clear();
                             VLC.playlist.add(Settings.MRL);
+                            VLC.audio.mute = true;
+                            if (!Control.Visible)
+                            {
+                                Control.Visible = true;
+                            }
                         }
                     });
                 }
 
                 OldMRL = Settings.MRL;
-
-                if (VLC != null)
-                {
-                    InvokeIfNeeded(() =>
-                    {
-                        lock (VLC)
-                        {
-                            VLC.audio.mute = true;
-                        }
-                    });
-                }
             }
         }
     }
@@ -265,6 +273,18 @@ public class VideoComponent : ControlComponent
         State.OnPause -= state_OnPause;
         State.OnResume -= state_OnResume;
         SynchronizeTimer?.Dispose();
+    }
+
+    private void InvokeAsyncIfNeeded(Action x)
+    {
+        if (Form != null && Form.InvokeRequired)
+        {
+            Form.BeginInvoke(x);
+        }
+        else
+        {
+            x();
+        }
     }
 
     public int GetSettingsHashCode()
