@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <UseWindowsForms>true</UseWindowsForms>
@@ -18,6 +18,17 @@
     <PackageReference Include="PolySharp" Version="1.14.1" PrivateAssets="all" />
     <PackageReference Include="System.Resources.Extensions" Version="6.0.0" />
     <PackageReference Include="VideoLAN.LibVLC.Windows.GPL" Version="3.0.23" />
+  </ItemGroup>
+    
+  <ItemGroup>
+    <VlcWindowsX64IncludeFiles Include="
+                               libvlc.dll;
+                               libvlccore.dll;
+                               plugins\codec\libavcodec_plugin.dll;
+                               plugins\codec\libd3d11va_plugin.dll;
+                               plugins\video_output\%2A;
+                               plugins\access\libfilesystem_plugin.dll"/>
+    <VlcWindowsX86IncludeFiles Include="@(VlcWindowsX64IncludeFiles)" />
   </ItemGroup>
 
   <ItemGroup>

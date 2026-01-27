@@ -1,11 +1,8 @@
 ﻿using System;
-using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
 using System.Xml;
 using LibVLCSharp.Shared;
-
-using AxAXVLC;
 
 using LiveSplit.Model;
 using LiveSplit.UI.Components;
@@ -254,9 +251,8 @@ public class VideoComponent : ControlComponent
                     {
                         lock (VLC)
                         {
-                            //VLC.playlist.items.clear();
-                            VLC.MediaPlayer.Mute = true;
-                            VLC.MediaPlayer.Play(new Media(libVLC, new Uri(Settings.MRL)));
+                            //VLC.MediaPlayer.Mute = true;
+                            VLC.MediaPlayer.Media = new Media(libVLC, new Uri(Settings.MRL));
                             if (!Control.Visible)
                             {
                                 Control.Visible = true;
