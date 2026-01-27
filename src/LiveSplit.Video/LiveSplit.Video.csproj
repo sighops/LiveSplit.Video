@@ -33,9 +33,6 @@
 
   <ItemGroup>
     <Reference Include="System.Web" />
-
-    <Reference Include="$(LsLibPath)\VLC\AxInterop.AXVLC.dll" />
-    <Reference Include="$(LsLibPath)\VLC\Interop.AXVLC.dll" />
   </ItemGroup>
 
 </Project>
