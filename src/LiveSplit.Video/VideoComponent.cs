@@ -3,11 +3,13 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
 using System.Xml;
+using LibVLCSharp.Shared;
 
 using AxAXVLC;
 
 using LiveSplit.Model;
 using LiveSplit.UI.Components;
+using LibVLCSharp.WinForms;
 
 namespace LiveSplit.Video;
 
@@ -32,20 +34,25 @@ public class VideoComponent : ControlComponent
 
     public override float MinimumWidth => 10;
 
-    public AxVLCPlugin2 VLC { get; set; }
+    public VideoView VLC { get; set; }
+    public MediaPlayer mp;
+    public LibVLC libVLC;
     public bool Initialized { get; set; }
 
     public VideoComponent(LiveSplitState state)
         : this(state, CreateVLCControl())
     { }
 
-    public VideoComponent(LiveSplitState state, AxVLCPlugin2 vlc)
+    public VideoComponent(LiveSplitState state, VideoView vlc)
         : base(state, vlc, ex => ErrorCallback(state.Form, ex))
     {
         Settings = new VideoSettings();
         State = state;
         VLC = vlc;
-        VLC.MediaPlayerPlaying += handle_PlayingEvent;
+        libVLC = new LibVLC();
+        mp = new MediaPlayer(libVLC);
+        VLC.MediaPlayer = mp;
+        VLC.MediaPlayer.Playing += handle_PlayingEvent;
 
         state.OnReset += state_OnReset;
         state.OnStart += state_OnStart;
@@ -59,7 +66,7 @@ public class VideoComponent : ControlComponent
         {
             lock (VLC)
             {
-                VLC.input.time = (GetCurrentTime() + Settings.Offset).TotalMilliseconds;
+                VLC.MediaPlayer.Time = (long)(GetCurrentTime() + Settings.Offset).TotalMilliseconds;
             }
         });
         Synchronize();
@@ -77,7 +84,7 @@ public class VideoComponent : ControlComponent
         {
             lock (VLC)
             {
-                VLC.playlist.play();
+                VLC.MediaPlayer.Play();
             }
         });
     }
@@ -88,7 +95,7 @@ public class VideoComponent : ControlComponent
         {
             lock (VLC)
             {
-                VLC.playlist.pause();
+                VLC.MediaPlayer.Pause();
             }
         });
     }
@@ -118,7 +125,7 @@ public class VideoComponent : ControlComponent
         {
             lock (VLC)
             {
-                VLC.playlist.play();
+                VLC.MediaPlayer.Play();
             }
         });
     }
@@ -148,13 +155,13 @@ public class VideoComponent : ControlComponent
             {
                 lock (VLC)
                 {
-                    if (VLC.input.state == 3)
+                    if (VLC.MediaPlayer.IsPlaying)
                     {
                         TimeSpan currentTime = GetCurrentTime();
-                        double delta = VLC.input.time - (currentTime + offset + Settings.Offset).TotalMilliseconds;
+                        double delta = VLC.MediaPlayer.Time - (currentTime + offset + Settings.Offset).TotalMilliseconds;
                         if (Math.Abs(delta) > 166)
                         {
-                            VLC.input.time = (currentTime + offset + Settings.Offset).TotalMilliseconds;
+                            VLC.MediaPlayer.Time = (long)(currentTime + offset + Settings.Offset).TotalMilliseconds;
                         }
                     }
                 }
@@ -174,19 +181,18 @@ public class VideoComponent : ControlComponent
         {
             lock (VLC)
             {
-                VLC.playlist.stop();
+                VLC.MediaPlayer.Stop();
             }
         });
     }
 
-    private static AxVLCPlugin2 CreateVLCControl()
+    private static VideoView CreateVLCControl()
     {
-        var vlc = new AxVLCPlugin2();
+        var vlc = new VideoView();
         var resources = new System.ComponentModel.ComponentResourceManager(typeof(ComponentHostForm));
         ((System.ComponentModel.ISupportInitialize)vlc).BeginInit();
         vlc.Enabled = true;
         vlc.Name = "vlc";
-        vlc.OcxState = (AxHost.State)resources.GetObject("axVLCPlugin21.OcxState");
         ((System.ComponentModel.ISupportInitialize)vlc).EndInit();
 
         return vlc;
@@ -248,9 +254,9 @@ public class VideoComponent : ControlComponent
                     {
                         lock (VLC)
                         {
-                            VLC.playlist.items.clear();
-                            VLC.playlist.add(Settings.MRL);
-                            VLC.audio.mute = true;
+                            //VLC.playlist.items.clear();
+                            VLC.MediaPlayer.Mute = true;
+                            VLC.MediaPlayer.Play(new Media(libVLC, new Uri(Settings.MRL)));
                             if (!Control.Visible)
                             {
                                 Control.Visible = true;
