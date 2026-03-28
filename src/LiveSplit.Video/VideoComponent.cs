@@ -141,7 +141,7 @@ public class VideoComponent : ControlComponent
     {
         if (SynchronizeTimer != null && SynchronizeTimer.Enabled)
         {
-            SynchronizeTimer.Enabled = false;
+            SynchronizeTimer.Interval = 500;
         }
 
         SynchronizeTimer = new System.Timers.Timer(500);
@@ -152,6 +152,13 @@ public class VideoComponent : ControlComponent
             {
                 lock (VLC)
                 {
+                    // If the run has ended just let the video play out.  Otherwise we'll loop the video starting at the end time of the run if this is a PB.
+                    if (State.CurrentPhase == TimerPhase.Ended)
+                    {
+                        SynchronizeTimer.Enabled = false;
+                        return;
+                    }
+
                     if (VLC.MediaPlayer.IsPlaying)
                     {
                         TimeSpan currentTime = GetCurrentTime();
@@ -251,7 +258,6 @@ public class VideoComponent : ControlComponent
                     {
                         lock (VLC)
                         {
-                            //VLC.MediaPlayer.Mute = true;
                             VLC.MediaPlayer.Media = new Media(libVLC, new Uri(Settings.MRL));
                             if (!Control.Visible)
                             {
